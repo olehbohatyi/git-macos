@@ -1,0 +1,21 @@
+Follow links when Git looks for its own folder on macOS.
+
+With RUNTIME_PREFIX Git finds its parts relative to its executable. On macOS
+_NSGetExecutablePath() gives the path the program was started with, so a Git
+started through a link, as boy does (bins/git -> ../pkgs/git/...), looks next
+to the link and does not find them. Linux already follows the link (procfs).
+
+--- a/exec-cmd.c
++++ b/exec-cmd.c
+@@ -143,8 +143,9 @@
+ 		trace_printf(
+ 			"trace: resolved executable path from Darwin stack: %s\n",
+ 			path);
+-		strbuf_addstr(buf, path);
+-		return 0;
++		/* The system gives the path of a link, not of its target. */
++		if (strbuf_realpath(buf, path, 0))
++			return 0;
+ 	}
+ 	return -1;
+ }
