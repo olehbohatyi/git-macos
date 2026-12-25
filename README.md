@@ -4,7 +4,9 @@
 [![release](https://img.shields.io/github/v/release/olehbohatyi/git-macos)](https://github.com/olehbohatyi/git-macos/releases/latest)
 [![platform](https://img.shields.io/badge/platform-macOS%2013%2B%20Intel-lightgrey?logo=apple)](#install)
 
-The latest [Git](https://git-scm.com) for Macs with an Intel processor, ready to run. One archive, no Homebrew, nothing to compile.
+The latest [Git](https://git-scm.com) for macOS as a standalone program: one archive, ready to run, no Homebrew, nothing to compile.
+
+**For now it is only for Macs with an Intel processor.** Other platforms may come later.
 
 This is an unofficial build. It is not affiliated with or endorsed by the Git project.
 
@@ -20,6 +22,17 @@ With [boy](https://github.com/olehbohatyi/boy):
 boy i git
 ```
 
+Without boy, with a script:
+
+```sh
+curl -fsSL https://github.com/olehbohatyi/git-macos/raw/main/install.sh | sh
+```
+
+> [!WARNING]
+> The script does not detect your platform. It always installs the build for Intel Macs, so do not run it on anything else.
+
+The [script](install.sh) downloads the latest release, checks its SHA-256 and unpacks it into `~/.git-macos`. Then it prints the line to add to your `~/.zshrc`; it does not change the file itself. Run it again to update. To remove this Git, delete `~/.git-macos` and that line.
+
 By hand: take the link of the `macos-amd64` file from the [latest release](https://github.com/olehbohatyi/git-macos/releases/latest), then
 
 ```sh
@@ -30,7 +43,7 @@ tar -xzf git-*-macos-amd64.tar.gz
 
 Put the folder anywhere you like and add its `bin` to your `PATH`. The checksums are in `SHA256SUMS` of the release.
 
-The files are not signed with an Apple certificate. Download them with `curl` as above: macOS may refuse to run unsigned programs that came through a browser.
+The files are not signed with an Apple certificate. If you download by hand, use `curl` as above: macOS may refuse to run unsigned programs that came through a browser.
 
 The Git from Apple stays where it is, as `/usr/bin/git`.
 
