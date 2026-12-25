@@ -140,7 +140,8 @@ In the archive: `bin/`, `libexec/`, `share/`, `etc/gitconfig` and Git's license.
 - It becomes public after the first build has passed on GitHub and on my Mac, and only with my yes. boy cannot install from a private repository: it downloads by direct link, without a token.
 - Before that:
   - no personal data or secrets in the files, the history and the workflow logs;
-  - Git's license, GPL-2.0, in the repository and in the archive, and the source in every release, together with the patches and build scripts;
+  - Git's license, GPL-2.0, in the repository (`patches/COPYING`) and in the archive, and the source in every release; the patches are under it too;
+  - the build scripts under the MIT license, as in boy;
   - the README says that the build is unofficial, as Git's trademark policy requires no confusion with the Git project.
 - **Cost while private:** a macOS minute costs $0.062, taken from the monthly allowance of the account: $12 on GitHub Free (about 190 macOS minutes), $18 on Pro. Standard machines are free for public repositories. So builds are started by hand while the repository is private, and the daily check is turned on when it becomes public.
 
@@ -169,8 +170,7 @@ Apple Silicon, Linux, a `.pkg` installer, an Apple signature and notarization, e
 
 ## 17. Open Questions
 
-- **License of the build scripts:** Git is GPL-2.0. The scripts here are my own; MIT, as in boy, is proposed. Decide before the repository becomes public.
-- **Time of Git's test suite** on `macos-15-intel` is not known yet. Measure it in the first build. If one run takes too much of the allowance, open the repository question again rather than cut the tests.
+None.
 
 ## 18. Workflow
 
