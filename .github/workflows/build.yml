@@ -1,0 +1,113 @@
+name: build
+
+# Builds Git, checks it and runs Git's own tests. It does not publish anything yet.
+# While the repository is private macOS minutes cost money: a new push stops the
+# build of the one before, and changes to the documents alone do not start one.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Git version, for example 2.98.0 (empty for the latest)
+        required: false
+      number:
+        description: Build number
+        default: "1"
+  pull_request:
+    paths-ignore: ["docs/**", "**.md"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the scripts
+        run: shellcheck scripts/*.sh
+      - name: Choose the version
+        id: version
+        env:
+          ASKED: ${{ inputs.version }}
+        run: |
+          version=$ASKED
+          if [ -z "$version" ]; then
+            version=$(git ls-remote --tags --refs https://github.com/git/git 'v*' |
+              sed -nE 's#.*refs/tags/v([0-9]+(\.[0-9]+)+)$#\1#p' | sort -V | tail -1)
+          fi
+          [[ $version =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "bad version: $version" >&2; exit 1; }
+          echo "Git $version"
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+      - name: Download the source and check its signature
+        run: scripts/source.sh "${{ steps.version.outputs.version }}" source
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source
+          path: source
+          retention-days: 7
+
+  build:
+    needs: source
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-amd64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      VERSION: ${{ needs.source.outputs.version }}
+      NUMBER: ${{ inputs.number || '1' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: source
+          path: source
+      - name: Build
+        run: |
+          [[ $NUMBER =~ ^[1-9][0-9]*$ ]] || { echo "bad build number" >&2; exit 1; }
+          scripts/build.sh "$VERSION" "$NUMBER" source work
+          echo "FILE=git-$VERSION-$NUMBER-${{ matrix.platform }}.tar.gz" >>"$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.FILE }}
+          path: work/${{ env.FILE }}
+          retention-days: 14
+      - name: Get worktrunk
+        run: |
+          file=worktrunk-x86_64-apple-darwin.tar.xz
+          site=https://github.com/max-sixty/worktrunk/releases/latest/download
+          mkdir wt && cd wt
+          curl -fsSL --retry 3 -O "$site/$file" -O "$site/$file.sha256"
+          shasum -a 256 -c "$file.sha256"
+          tar -xJf "$file"
+          echo "WT=$PWD/worktrunk-x86_64-apple-darwin/wt" >>"$GITHUB_ENV"
+      - name: Check the archive
+        run: scripts/check.sh "work/$FILE"
+      - name: Git's own tests
+        run: |
+          jobs=$(( $(sysctl -n hw.ncpu) * 2 ))
+          make -C "work/git-$VERSION" test \
+            DEFAULT_TEST_TARGET=prove \
+            GIT_PROVE_OPTS="--timer --jobs $jobs" \
+            GIT_TEST_OPTS="--verbose-log -x"
+      - name: Show the failed tests
+        if: failure()
+        run: |
+          cd "work/git-$VERSION/t/test-results" 2>/dev/null || exit 0
+          for file in $(grep -lE '^not ok' -- *.out | head -10); do
+            echo "::group::$file"
+            grep -E '^not ok' "$file" | head -20
+            grep -nE -B60 '^not ok' "$file" | grep -v '# TODO' | head -200
+            echo "::endgroup::"
+          done
