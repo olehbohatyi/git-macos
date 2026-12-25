@@ -28,7 +28,16 @@ Without boy, with a script:
 curl -fsSL https://github.com/olehbohatyi/git-macos/raw/main/install.sh | sh
 ```
 
-The [script](install.sh) installs only on an Intel Mac with macOS 13 or later; on any other computer it stops and changes nothing. It downloads the latest release, checks its SHA-256 and unpacks it into `~/.git-macos`. Then it prints the line to add to your `~/.zshrc`; it does not change the file itself. Run it again to update. To remove this Git, delete `~/.git-macos` and that line.
+The [script](install.sh) installs only on an Intel Mac with macOS 13 or later; on any other computer it stops and changes nothing. It asks two questions:
+
+```
+where to install Git? [~/.git-macos]
+add Git to PATH in ~/.zshrc? [Y/n]
+```
+
+Press Enter to accept, or type another folder; `.` is the current one. The second question is for zsh and bash, whichever you start the script from. In any other shell it prints the line for you to add.
+
+The download is checked against its SHA-256. Run the script again to update. To remove this Git, delete its folder and the line in your startup file.
 
 By hand: take the link of the `macos-amd64` file from the [latest release](https://github.com/olehbohatyi/git-macos/releases/latest), then
 
