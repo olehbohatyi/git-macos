@@ -1,18 +1,17 @@
 name: build
 
-# Builds Git, checks it and runs Git's own tests. It does not publish anything yet.
-# While the repository is private macOS minutes cost money: a new push stops the
-# build of the one before, and changes to the documents alone do not start one.
+# Builds Git, checks it and runs Git's own tests. It publishes nothing: release.yml
+# calls it and publishes what it leaves.
 
 on:
-  workflow_dispatch:
+  workflow_call:
     inputs:
       version:
-        description: Git version, for example 2.98.0 (empty for the latest)
-        required: false
+        type: string
+        required: true
       number:
-        description: Build number
-        default: "1"
+        type: string
+        required: true
   pull_request:
     paths-ignore: ["docs/**", "**.md"]
 
@@ -20,8 +19,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   source:
@@ -29,23 +28,25 @@ jobs:
     timeout-minutes: 10
     outputs:
       version: ${{ steps.version.outputs.version }}
+      number: ${{ steps.version.outputs.number }}
     steps:
       - uses: actions/checkout@v4
       - name: Check the scripts
-        run: shellcheck scripts/*.sh
+        run: shellcheck install.sh scripts/*.sh
       - name: Choose the version
         id: version
         env:
-          ASKED: ${{ inputs.version }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          NUMBER: ${{ inputs.number }}
         run: |
-          version=$ASKED
-          if [ -z "$version" ]; then
-            version=$(git ls-remote --tags --refs https://github.com/git/git 'v*' |
-              sed -nE 's#.*refs/tags/v([0-9]+(\.[0-9]+)+)$#\1#p' | sort -V | tail -1)
+          if [ -n "$VERSION" ]; then
+            printf 'version=%s\nnumber=%s\n' "$VERSION" "$NUMBER" >>"$GITHUB_OUTPUT"
+          else
+            scripts/version.sh manual >>"$GITHUB_OUTPUT"
           fi
-          [[ $version =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "bad version: $version" >&2; exit 1; }
-          echo "Git $version"
-          echo "version=$version" >>"$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
       - name: Download the source and check its signature
         run: scripts/source.sh "${{ steps.version.outputs.version }}" source
       - uses: actions/upload-artifact@v4
@@ -63,10 +64,10 @@ jobs:
           - platform: macos-amd64
             runner: macos-15-intel
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
+    timeout-minutes: 30
     env:
       VERSION: ${{ needs.source.outputs.version }}
-      NUMBER: ${{ inputs.number || '1' }}
+      NUMBER: ${{ needs.source.outputs.number }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -75,12 +76,11 @@ jobs:
           path: source
       - name: Build
         run: |
-          [[ $NUMBER =~ ^[1-9][0-9]*$ ]] || { echo "bad build number" >&2; exit 1; }
           scripts/build.sh "$VERSION" "$NUMBER" source work
           echo "FILE=git-$VERSION-$NUMBER-${{ matrix.platform }}.tar.gz" >>"$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.FILE }}
+          name: archive-${{ matrix.platform }}
           path: work/${{ env.FILE }}
           retention-days: 14
       - name: Get worktrunk
@@ -94,11 +94,45 @@ jobs:
           echo "WT=$PWD/worktrunk-x86_64-apple-darwin/wt" >>"$GITHUB_ENV"
       - name: Check the archive
         run: scripts/check.sh "work/$FILE"
+      # A .tar keeps the times and modes, so that nothing is built again.
+      - name: Pack the build tree for the tests
+        run: tar -C work --exclude '*.o' --exclude "git-$VERSION/target" -czf tree.tar.gz "git-$VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tree-${{ matrix.platform }}
+          path: tree.tar.gz
+          retention-days: 1
+
+  # Git's own tests take about 50 minutes in one piece, so five machines share them:
+  # each takes every fifth test script. Together they run all of them.
+  test:
+    needs: [source, build]
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [macos-amd64]
+        part: [0, 1, 2, 3, 4]
+        include:
+          - platform: macos-amd64
+            runner: macos-15-intel
+    name: test (${{ matrix.platform }}, ${{ matrix.part }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.source.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tree-${{ matrix.platform }}
       - name: Git's own tests
         run: |
+          mkdir work
+          tar -C work -xzf tree.tar.gz
+          cd "work/git-$VERSION/t"
+          scripts=$(ls t[0-9][0-9][0-9][0-9]-*.sh | awk 'NR % 5 == ${{ matrix.part }}' | tr '\n' ' ')
+          echo "$(wc -w <<<"$scripts") test scripts"
           jobs=$(( $(sysctl -n hw.ncpu) * 2 ))
-          make -C "work/git-$VERSION" test \
-            DEFAULT_TEST_TARGET=prove \
+          make prove T="$scripts" \
             GIT_PROVE_OPTS="--timer --jobs $jobs" \
             GIT_TEST_OPTS="--verbose-log -x"
       - name: Show the failed tests
