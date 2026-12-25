@@ -149,7 +149,7 @@ In the archive: `bin/`, `libexec/`, `share/`, `etc/gitconfig` and Git's license.
 
 A separate piece of work in the boy repository, after the first public release: `defs/git.toml`, with the repository, the file name and `SHA256SUMS`. It also decides which commands to link and how to connect the completion files.
 
-**Without boy:** `install.sh` in this repository downloads the latest release by direct link, checks its SHA-256, unpacks it into `~/.git-macos` (or `$GIT_MACOS_HOME`) and makes the link `~/.git-macos/git` to it. It prints the `PATH` line and changes no shell file. It does not detect the platform: it is only for Intel Macs, and the script and the README say so.
+**Without boy:** `install.sh` in this repository downloads the latest release by direct link, checks its SHA-256, unpacks it into `~/.git-macos` (or `$GIT_MACOS_HOME`) and makes the link `~/.git-macos/git` to it. It prints the `PATH` line and changes no shell file. It first checks that this is an Intel Mac with macOS 13 or later, and otherwise stops before it downloads or changes anything.
 
 ## 14. Risks
 

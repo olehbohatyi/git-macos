@@ -1,8 +1,8 @@
 #!/bin/sh
 # Install Git: curl -fsSL https://github.com/olehbohatyi/git-macos/raw/main/install.sh | sh
 #
-# ONLY FOR MACS WITH AN INTEL PROCESSOR, macOS 13 or later. This script does not look at
-# what computer it runs on.
+# For now only for Macs with an Intel processor, macOS 13 or later. On any other computer
+# it stops before it downloads or changes anything.
 #
 # Downloads the latest release by direct link, checks it against SHA256SUMS and unpacks it
 # into ~/.git-macos, or $GIT_MACOS_HOME. Run it again to update. It changes nothing else:
@@ -19,14 +19,24 @@ fail() {
     exit 1
 }
 
+# There is one build, so the only question is whether this computer can run it.
+check_computer() {
+    [ "$(uname -s)" = Darwin ] || fail "this is $(uname -s); for now there is a build only for Intel Macs"
+    # A shell running under Rosetta reports x86_64 on Apple Silicon.
+    if [ "$(uname -m)" != x86_64 ] || [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" = 1 ]; then
+        fail "this is not an Intel Mac; for now there is a build only for Intel Macs"
+    fi
+    macos=$(sw_vers -productVersion)
+    [ "${macos%%.*}" -ge 13 ] || fail "this is macOS $macos; macOS 13 or later is needed"
+}
+
 # Everything is in a function, so that a script cut off while downloading does nothing.
 main() {
     for tool in curl tar shasum awk; do
         command -v "$tool" >/dev/null 2>&1 || fail "\`$tool\` is needed but not found"
     done
 
-    say "this Git is only for Macs with an Intel processor, macOS 13 or later"
-    say "(the script does not check which computer you have)"
+    check_computer
 
     # The latest tag, from the redirect of releases/latest.
     url=$(curl -fsS -o /dev/null -w '%{redirect_url}' "https://github.com/$repo/releases/latest") ||
@@ -51,7 +61,7 @@ main() {
 
     # Switch to the new version only after it has started once.
     "$home/$name/bin/git" --version >/dev/null 2>&1 ||
-        fail "$home/$name/bin/git does not run; it is only for Intel Macs with macOS 13 or later"
+        fail "$home/$name/bin/git does not run"
     ln -sfn "$name" "$home/git" || fail "cannot make the link $home/git"
     say "installed Git $version in $home"
 
