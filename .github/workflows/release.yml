@@ -1,0 +1,95 @@
+name: release
+
+# Every day: is there a new Git? If so, build it, run every check and publish it.
+# By hand: the same for the next build number, to publish a fix of the build itself.
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Git version, for example 2.98.0 (empty for the latest)
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      number: ${{ steps.version.outputs.number }}
+      needed: ${{ steps.version.outputs.needed }}
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      # GitHub turns off the schedule of a public repository after 60 days without
+      # activity, and Git can take longer between two versions.
+      - name: Keep the schedule on
+        continue-on-error: true
+        run: gh workflow enable release.yml
+      - name: Look for a new Git
+        id: version
+        env:
+          HOW: ${{ github.event_name == 'schedule' && 'schedule' || 'manual' }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          scripts/version.sh "$HOW" "$VERSION" >>"$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+  build:
+    needs: find
+    if: needs.find.outputs.needed == 'true'
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ needs.find.outputs.version }}
+      number: ${{ needs.find.outputs.number }}
+
+  publish:
+    needs: [find, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.find.outputs.version }}
+      NUMBER: ${{ needs.find.outputs.number }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: archive-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: source
+          path: source
+      - name: Publish
+        run: |
+          mv "source/git-$VERSION.tar.xz" dist/
+          cd dist
+          test -f "git-$VERSION-$NUMBER-macos-amd64.tar.gz"
+          sha256sum -- *.tar.* >SHA256SUMS
+          cat SHA256SUMS
+          cat >../notes.md <<NOTES
+          Git $VERSION for Macs with an Intel processor, macOS 13 or later. Unofficial build number $NUMBER.
+
+          - [What is new in Git $VERSION](https://github.com/git/git/blob/v$VERSION/Documentation/RelNotes/$VERSION.adoc)
+          - \`git-$VERSION.tar.xz\` is the source it was built from, with the [patches](https://github.com/$GH_REPO/tree/$GITHUB_SHA/patches) of this repository.
+          - Every check passed in [this run](https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID).
+          NOTES
+          gh release create "v$VERSION-$NUMBER" ./* --target "$GITHUB_SHA" \
+            --title "Git $VERSION-$NUMBER" --notes-file ../notes.md

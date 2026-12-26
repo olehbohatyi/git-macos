@@ -86,6 +86,7 @@ choose_home() {
 
 # A path in the home folder, short for reading.
 short() {
+    # shellcheck disable=SC2088 # the tilde is only shown
     case "$1" in
         "$HOME"/*) printf '~/%s' "${1#"$HOME"/}" ;;
         *) printf '%s' "$1" ;;

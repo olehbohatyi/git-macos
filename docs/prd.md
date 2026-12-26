@@ -112,11 +112,11 @@ In the archive: `bin/`, `libexec/`, `share/`, `etc/gitconfig` and Git's license.
 - A build can also be started by hand, to publish the next build number.
 - A security release takes the same path; the daily check is there for it.
 - A change to the build in a PR runs the build and the tests, without a release.
-- To check during implementation: GitHub may turn off scheduled workflows in a public repository without activity. If so, the workflow needs a way to stay on.
+- GitHub turns off scheduled workflows in a public repository after 60 days without activity, and does not say what counts as activity. So the daily job turns its own workflow on again. Whether that is enough is seen only after 60 quiet days.
 
 ## 11. Tests
 
-**Git's own test suite**, in full, on the build machine. Tests for parts that are not included skip themselves.
+**Git's own test suite**, in full. In one piece it took 47 minutes, so five machines share it. Tests for parts that are not included skip themselves.
 
 **Our checks**, on the finished archive, unpacked:
 
