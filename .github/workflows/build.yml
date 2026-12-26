@@ -105,6 +105,8 @@ jobs:
 
   # Git's own tests take about 50 minutes in one piece, so five machines share them:
   # each takes every fifth test script. Together they run all of them.
+  # ALONE waits at most 5 seconds for macOS to report a changed file, which is not always
+  # enough next to other tests, so one machine runs it after the others, by itself.
   test:
     needs: [source, build]
     strategy:
@@ -120,6 +122,7 @@ jobs:
     timeout-minutes: 60
     env:
       VERSION: ${{ needs.source.outputs.version }}
+      ALONE: t7527-builtin-fsmonitor.sh
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -129,19 +132,25 @@ jobs:
           mkdir work
           tar -C work -xzf tree.tar.gz
           cd "work/git-$VERSION/t"
-          scripts=$(ls t[0-9][0-9][0-9][0-9]-*.sh | awk 'NR % 5 == ${{ matrix.part }}' | tr '\n' ' ')
+          test -f "$ALONE"
+          scripts=$(ls t[0-9][0-9][0-9][0-9]-*.sh | grep -vxF "$ALONE" | awk 'NR % 5 == ${{ matrix.part }}' | tr '\n' ' ')
           echo "$(wc -w <<<"$scripts") test scripts"
           jobs=$(( $(sysctl -n hw.ncpu) * 2 ))
           make prove T="$scripts" \
             GIT_PROVE_OPTS="--timer --jobs $jobs" \
             GIT_TEST_OPTS="--verbose-log -x"
+      - name: The test that runs alone
+        if: matrix.part == 4 && !cancelled()
+        run: make -C "work/git-$VERSION/t" "$ALONE" GIT_TEST_OPTS="--verbose-log -x"
       - name: Show the failed tests
         if: failure()
         run: |
           cd "work/git-$VERSION/t/test-results" 2>/dev/null || exit 0
-          for file in $(grep -lE '^not ok' -- *.out | head -10); do
+          # "not ok ... # TODO" is a failure that Git knows about; it does not count.
+          for file in $(awk '/^not ok/ && !/# TODO/ { print FILENAME; nextfile }' ./*.out | head -10); do
             echo "::group::$file"
-            grep -E '^not ok' "$file" | head -20
-            grep -nE -B60 '^not ok' "$file" | grep -v '# TODO' | head -200
+            grep -E '^not ok' "$file" | grep -v '# TODO' | head -20
+            awk '{ line[NR % 80] = $0 }
+              /^not ok/ && !/# TODO/ { for (i = NR + 1; i <= NR + 80; i++) print line[i % 80] }' "$file" | head -400
             echo "::endgroup::"
           done
