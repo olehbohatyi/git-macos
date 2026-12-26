@@ -30,7 +30,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       number: ${{ steps.version.outputs.number }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check the scripts
         run: shellcheck install.sh scripts/*.sh
       - name: Choose the version
@@ -49,7 +49,7 @@ jobs:
           cat "$GITHUB_OUTPUT"
       - name: Download the source and check its signature
         run: scripts/source.sh "${{ steps.version.outputs.version }}" source
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: source
           path: source
@@ -69,8 +69,8 @@ jobs:
       VERSION: ${{ needs.source.outputs.version }}
       NUMBER: ${{ needs.source.outputs.number }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: source
           path: source
@@ -78,7 +78,7 @@ jobs:
         run: |
           scripts/build.sh "$VERSION" "$NUMBER" source work
           echo "FILE=git-$VERSION-$NUMBER-${{ matrix.platform }}.tar.gz" >>"$GITHUB_ENV"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: archive-${{ matrix.platform }}
           path: work/${{ env.FILE }}
@@ -97,7 +97,7 @@ jobs:
       # A .tar keeps the times and modes, so that nothing is built again.
       - name: Pack the build tree for the tests
         run: tar -C work --exclude '*.o' --exclude "git-$VERSION/target" -czf tree.tar.gz "git-$VERSION"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tree-${{ matrix.platform }}
           path: tree.tar.gz
@@ -124,7 +124,7 @@ jobs:
       VERSION: ${{ needs.source.outputs.version }}
       ALONE: t7527-builtin-fsmonitor.sh
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: tree-${{ matrix.platform }}
       - name: Git's own tests
