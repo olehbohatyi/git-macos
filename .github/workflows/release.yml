@@ -33,7 +33,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # GitHub turns off the schedule of a public repository after 60 days without
       # activity, and Git can take longer between two versions.
       - name: Keep the schedule on
@@ -68,12 +68,12 @@ jobs:
       VERSION: ${{ needs.find.outputs.version }}
       NUMBER: ${{ needs.find.outputs.number }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: archive-*
           path: dist
           merge-multiple: true
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: source
           path: source
